@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Furever Fund — AI that routes micro-donations to overlooked shelter pets</title>
+<meta name="description" content="A working prototype for Kaggle PetFinder.my - AI Fur Good. ML predicts long-stay risk; an allocation engine routes simulated micro-donations to the pets most likely to be overlooked.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip-link" href="#donate">Skip to donation demo</a>
+<header class="topbar">
+  <div class="brand">
+    <span class="paw-badge"><svg class="paw" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="68" rx="24" ry="19"/><ellipse cx="20" cy="46" rx="10" ry="14" transform="rotate(-18 20 46)"/><ellipse cx="40" cy="32" rx="10" ry="15" transform="rotate(-6 40 32)"/><ellipse cx="62" cy="32" rx="10" ry="15" transform="rotate(6 62 32)"/><ellipse cx="82" cy="46" rx="10" ry="14" transform="rotate(18 82 46)"/></svg></span>
+    <div><strong>Furever Fund</strong><span>AI Fur Good prototype</span></div>
+  </div>
+  <nav>
+    <a href="#donate">Donate</a><a href="#pets">Pets</a><a href="#add-pet">Add a pet</a>
+    <a href="#shelter">Shelter view</a><a href="#cost">Cost model</a><a href="#how">How it works</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <div class="hero-grid">
+    <div>
+      <span class="eyebrow"><span class="dot"></span>PetFinder.my · AI Fur Good</span>
+      <h1>The cutest pets get funded first.<br><em>The overlooked ones wait.</em></h1>
+      <p class="lede">Furever Fund uses a machine-learning model to predict which shelter pets are
+         most likely to become long-stay residents, then routes every micro-donation
+         to where it creates the most expected welfare — with fairness caps so
+         popular pets can't capture everything.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="#donate">Try the donation demo</a>
+        <a class="btn btn-ghost" href="#how">How it works</a>
+      </div>
+      <p class="sim-note">Prototype: all payments are <strong>simulated</strong>. No real money moves.
+         Risk model trained on the PetFinder.my Adoption Prediction starter data
+         (14,993 pet profiles) — see README.</p>
+    </div>
+    <div class="hero-art">
+      <img src="assets/cover.png" alt="Furever Fund cover art: a marigold paw print with a pink heart on deep teal" width="1600" height="900">
+      <div class="hero-chip">
+        <svg class="paw" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="68" rx="24" ry="19"/><ellipse cx="20" cy="46" rx="10" ry="14"/><ellipse cx="40" cy="32" rx="10" ry="15"/><ellipse cx="62" cy="32" rx="10" ry="15"/><ellipse cx="82" cy="46" rx="10" ry="14"/></svg>
+        <div><strong>Need decides. Not cuteness.</strong><span>Fair caps · urgent cases protected</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="hero-stats">
+    <div><strong id="stat-pets">–</strong><span>pets in the pool</span></div>
+    <div><strong id="stat-risk">–</strong><span>flagged high long-stay risk</span></div>
+    <div><strong id="stat-gap">–</strong><span>unfunded care need</span></div>
+    <div><strong>$0</strong><span>inference cost (runs in your browser)</span></div>
+  </div>
+</section>
+
+<main>
+<!-- ---------------------------------------------------------- DONATE -->
+<section id="donate" class="card">
+  <span class="step-tag">Step 1</span>
+  <h2>Give once, help the pets who need it most</h2>
+  <div class="donate-grid">
+    <div>
+      <label class="slider-label">Your donation
+        <output id="amount-out">$50</output></label>
+      <input type="range" id="amount" min="5" max="500" step="5" value="50">
+      <label class="check"><input type="checkbox" id="match" checked>
+        Apply this week's sponsor match (1:1, up to $250)</label>
+      <label class="check"><input type="checkbox" id="urgent-boost">
+        Boost urgent &amp; special-needs cases</label>
+      <p class="pool-line">Total routed to pets: <strong id="pool-out">$100</strong></p>
+      <button id="checkout" class="primary">Simulated checkout</button>
+      <p class="fineprint">In production this button opens a payment provider
+        (e.g. a Malaysian e-wallet / FPX gateway). Funds would settle to the
+        registered shelter's account, earmarked per pet. Here, nothing is charged.</p>
+      <div id="impact-card" class="impact-card" hidden>
+        <h3>Your impact card</h3>
+        <p id="impact-text"></p>
+        <button id="copy-impact">Copy share text</button>
+        <span id="copy-done" class="fineprint"></span>
+        <div class="impact-brand">
+          <svg class="paw" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="68" rx="24" ry="19"/><ellipse cx="20" cy="46" rx="10" ry="14"/><ellipse cx="40" cy="32" rx="10" ry="15"/><ellipse cx="62" cy="32" rx="10" ry="15"/><ellipse cx="82" cy="46" rx="10" ry="14"/></svg>
+          Furever Fund · need decides, not cuteness · #AIFurGood
+        </div>
+      </div>
+    </div>
+    <div>
+      <h3>Where your money goes (live allocation)</h3>
+      <div id="allocation"></div>
+      <p class="fineprint" id="alloc-summary"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------ PETS -->
+<section id="pets" class="card">
+  <span class="step-tag">Step 2</span>
+  <h2>The pool: scored by long-stay risk</h2>
+  <p>Risk = model-estimated probability this pet is still waiting after 90 days.
+     Try adding a fresh pet below — it is scored instantly and joins the allocation.</p>
+  <div id="pet-grid" class="pet-grid"></div>
+</section>
+
+<!-- --------------------------------------------------------- ADD PET -->
+<section id="add-pet" class="card">
+  <span class="step-tag">Step 3</span>
+  <h2>Shelter / rescuer: add a pet (judges, try fresh inputs)</h2>
+  <form id="pet-form">
+    <label>Name <input name="name" required value="Biscuit" maxlength="24"></label>
+    <label>Shelter <input name="shelter" required value="Hope Paws Shelter" maxlength="32"></label>
+    <label>Species
+      <select name="species"><option value="dog">Dog</option><option value="cat">Cat</option></select></label>
+    <label>Age (months) <input name="age_months" type="number" min="1" max="240" value="108" required></label>
+    <label>Size
+      <select name="size"><option value="small">Small</option>
+      <option value="medium">Medium</option><option value="large" selected>Large</option></select></label>
+    <label>Sex
+      <select name="sex"><option value="female">Female</option><option value="male">Male</option></select></label>
+    <label>Breed popularity (0–1) <input name="breed_popularity" type="number" min="0" max="1" step="0.05" value="0.25"></label>
+    <label>Photos <input name="photo_count" type="number" min="0" max="20" value="2"></label>
+    <label>Photo quality (0–1) <input name="photo_quality" type="number" min="0" max="1" step="0.05" value="0.35"></label>
+    <label>Description words <input name="description_words" type="number" min="0" max="600" value="35"></label>
+    <label>Health issues <input name="health_issues" type="number" min="0" max="6" value="1"></label>
+    <label>Days in shelter <input name="days_in_shelter" type="number" min="0" max="900" value="140"></label>
+    <label>Adoption fee (USD) <input name="fee_usd" type="number" min="0" max="500" value="50"></label>
+    <label>Care funding goal (USD) <input name="goal_usd" type="number" min="20" max="5000" value="420"></label>
+    <label>Sociability (0–1) <input name="sociability" type="number" min="0" max="1" step="0.05" value="0.55"></label>
+    <label class="check"><input type="checkbox" name="special_needs"> Special needs</label>
+    <label class="check"><input type="checkbox" name="dark_coat" checked> Dark / black coat</label>
+    <label class="check"><input type="checkbox" name="vaccinated" checked> Vaccinated</label>
+    <label class="check"><input type="checkbox" name="neutered" checked> Neutered</label>
+    <label class="check"><input type="checkbox" name="good_with_kids"> Good with kids</label>
+    <button class="primary" type="submit">Score &amp; add to pool</button>
+    <p id="form-result" class="fineprint" role="status"></p>
+  </form>
+</section>
+
+<!-- --------------------------------------------------------- SHELTER -->
+<section id="shelter" class="card">
+  <span class="step-tag">Step 4</span>
+  <h2>Shelter dashboard: fix the profile, not just fund it</h2>
+  <p>Premium feature: counterfactual recommendations. We re-score each pet under
+     concrete profile changes and show the predicted risk reduction — the cheapest
+     "donation" is often three better photos.</p>
+  <div id="shelter-table"></div>
+  <h3 id="reco-title">Recommendations</h3>
+  <div id="recommendations"></div>
+  <details>
+    <summary>A/B test plan (how we'd prove it works)</summary>
+    <ul>
+      <li><strong>Unit:</strong> pet profile, randomized within shelter, stratified by risk tier.</li>
+      <li><strong>Arms:</strong> (A) standard listing; (B) Furever Fund allocation + spotlight;
+          (C) B + profile-improvement nudges.</li>
+      <li><strong>Primary metric:</strong> days-to-adoption (survival analysis, censoring at 180 days).</li>
+      <li><strong>Secondary:</strong> funds raised per pet, profile views → inquiry conversion,
+          share of funds reaching top-quartile-risk pets (fairness metric).</li>
+      <li><strong>Guardrails:</strong> no pet loses existing funding; urgent cases always eligible;
+          stop if inquiry rate for control high-risk pets drops &gt;10%.</li>
+      <li><strong>Power:</strong> detecting a 15% reduction in median stay at 80% power needs
+          roughly 350–450 pets per arm (to be recomputed on real baseline data).</li>
+    </ul>
+  </details>
+</section>
+
+<!-- ------------------------------------------------------- SPOTLIGHT -->
+<section id="spotlight" class="card">
+  <span class="step-tag">Step 5</span>
+  <h2>Weekly community spotlight</h2>
+  <p>The spotlight pet is chosen by <strong>need</strong> (risk × urgency × funding gap),
+     never by popularity votes — votes can't override need. Community shares unlock
+     sponsor matching instead of deciding who deserves help.</p>
+  <div id="spotlight-body"></div>
+  <div class="progress"><div id="spotlight-bar"></div></div>
+  <p class="fineprint" id="spotlight-text"></p>
+  <button id="share-spotlight">Share to unlock match (simulated)</button>
+</section>
+
+<!-- ------------------------------------------------------------ COST -->
+<section id="cost" class="card">
+  <span class="step-tag">Step 6</span>
+  <h2>Operating cost vs funds raised</h2>
+  <p>Inference runs client-side and the site is static, so marginal cost per user is
+     close to zero. Move the sliders — assumptions are itemized in COST_MODEL.md.</p>
+  <div class="donate-grid">
+    <div>
+      <label class="slider-label">Monthly active users <output id="users-out">10,000</output></label>
+      <input type="range" id="users" min="1000" max="200000" step="1000" value="10000">
+      <label class="slider-label">Donor conversion <output id="conv-out">3%</output></label>
+      <input type="range" id="conv" min="0.5" max="10" step="0.5" value="3">
+      <label class="slider-label">Average donation <output id="avg-out">$18</output></label>
+      <input type="range" id="avg" min="5" max="60" step="1" value="18">
+    </div>
+    <div id="cost-output" class="cost-output"></div>
+  </div>
+</section>
+
+<!-- ------------------------------------------------------------- HOW -->
+<section id="how" class="card">
+  <span class="step-tag">Under the hood</span>
+  <h2>How it works &amp; fairness guardrails</h2>
+  <ol>
+    <li><strong>Predict.</strong> A model trained on the PetFinder.my Adoption
+      Prediction starter data (14,993 profiles; 5-fold cross-validated AUC
+      <span id="model-auc">–</span> for the browser model) estimates each pet's
+      probability of still waiting after 90 days from age, size, coat, health,
+      profile quality and shelter pressure.</li>
+    <li><strong>Allocate.</strong> A greedy marginal-utility optimizer splits each
+      donation across pets, weighting risk, urgency and unfunded need, with
+      diminishing returns per pet.</li>
+    <li><strong>Cap.</strong> No pet can take more than 35% of a single pool and no
+      shelter more than 55% (relaxed only if caps would strand funds), so one
+      photogenic pet or one large shelter can't capture everything.</li>
+    <li><strong>Protect urgent cases.</strong> Special-needs and long-waiting pets get
+      urgency weight that popularity signals cannot override.</li>
+    <li><strong>Improve.</strong> Shelters get counterfactual profile fixes with
+      predicted risk deltas, turning donations into adoptions.</li>
+  </ol>
+  <p class="fineprint">Anti-abuse in production: verified shelter accounts, per-pet
+     funding goals tied to itemized care costs, payout only to registered shelter
+     bank accounts, duplicate-profile detection, and public allocation receipts.
+     This prototype simulates payments and labels them as such everywhere.</p>
+</section>
+</main>
+
+<footer>
+  <svg class="paw" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="68" rx="24" ry="19"/><ellipse cx="20" cy="46" rx="10" ry="14"/><ellipse cx="40" cy="32" rx="10" ry="15"/><ellipse cx="62" cy="32" rx="10" ry="15"/><ellipse cx="82" cy="46" rx="10" ry="14"/></svg>
+  <p>Furever Fund prototype for Kaggle “PetFinder.my - AI Fur Good”.
+     Demo pets are fictional; the risk model was trained in Kaggle on the official starter data. No live PetFinder.my data was scraped or used.
+     MIT licensed. Payments simulated.</p>
+</footer>
+
+<script src="model_params.js"></script>
+<script src="model_gb.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
