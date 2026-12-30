@@ -17,6 +17,7 @@
   <nav>
     <a href="#donate">Donate</a><a href="#pets">Pets</a><a href="#add-pet">Add a pet</a>
     <a href="#shelter">Shelter view</a><a href="#cost">Cost model</a><a href="#how">How it works</a>
+    <a href="#trust">Trust &amp; model card</a>
   </nav>
 </header>
 
@@ -65,8 +66,19 @@
       <input type="range" id="amount" min="5" max="500" step="5" value="50">
       <label class="check"><input type="checkbox" id="match" checked>
         Apply this week's sponsor match (1:1, up to $250)</label>
+      <div class="match-progress" id="match-progress" role="progressbar"
+           aria-label="Sponsor match unlocked" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20">
+        <div id="match-bar"></div>
+      </div>
+      <p class="fineprint" id="match-text" aria-live="polite"></p>
       <label class="check"><input type="checkbox" id="urgent-boost">
         Boost urgent &amp; special-needs cases</label>
+      <label class="check"><input type="checkbox" id="recurring">
+        Make it monthly — recurring micro-donation
+        <span class="sim-tag">simulated</span></label>
+      <p class="fineprint">Recurring is simulated in this prototype: no card is
+        stored, nothing renews, and there is nothing to cancel. In production it
+        would be a cancellable monthly mandate with a receipt every cycle.</p>
       <p class="pool-line">Total routed to pets: <strong id="pool-out">$100</strong></p>
       <button id="checkout" class="primary">Simulated checkout</button>
       <p class="fineprint">In production this button opens a payment provider
@@ -75,8 +87,13 @@
       <div id="impact-card" class="impact-card" hidden>
         <h3>Your impact card</h3>
         <p id="impact-text"></p>
+        <div class="variant-row" role="group" aria-label="Share text style">
+          <button type="button" class="variant-btn" data-variant="heartfelt" aria-pressed="true">Heartfelt</button>
+          <button type="button" class="variant-btn" data-variant="data" aria-pressed="false">Data</button>
+          <button type="button" class="variant-btn" data-variant="short" aria-pressed="false">Short</button>
+        </div>
         <button id="copy-impact">Copy share text</button>
-        <span id="copy-done" class="fineprint"></span>
+        <span id="copy-done" class="fineprint" role="status"></span>
         <div class="impact-brand">
           <svg class="paw" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="68" rx="24" ry="19"/><ellipse cx="20" cy="46" rx="10" ry="14"/><ellipse cx="40" cy="32" rx="10" ry="15"/><ellipse cx="62" cy="32" rx="10" ry="15"/><ellipse cx="82" cy="46" rx="10" ry="14"/></svg>
           Furever Fund · need decides, not cuteness · #AIFurGood
@@ -86,7 +103,7 @@
     <div>
       <h3>Where your money goes (live allocation)</h3>
       <div id="allocation"></div>
-      <p class="fineprint" id="alloc-summary"></p>
+      <p class="fineprint" id="alloc-summary" aria-live="polite"></p>
     </div>
   </div>
 </section>
@@ -117,7 +134,21 @@
       <select name="sex"><option value="female">Female</option><option value="male">Male</option></select></label>
     <label>Breed popularity (0–1) <input name="breed_popularity" type="number" min="0" max="1" step="0.05" value="0.25"></label>
     <label>Photos <input name="photo_count" type="number" min="0" max="20" value="2"></label>
-    <label>Photo quality (0–1) <input name="photo_quality" type="number" min="0" max="1" step="0.05" value="0.35"></label>
+    <fieldset id="photo-checklist-fieldset">
+      <legend>Photo checklist — tick what is true of the pet's main photo</legend>
+      <p class="fineprint">These 12 answers produce a photo guidance estimate in your
+        browser (Pawpularity starter set, 9,912 photos, notebook §7). Honest caveat:
+        the binary flags barely predict the Pawpularity score (cross-validated
+        R²≈0), so treat the number as a weak prior for retake guidance only,
+        not a grade:
+        <strong>photo quality is not fed into the long-stay risk model</strong>
+        (it was constant in that model's training data), so a bad photo can never
+        raise a pet's risk score or cut its funding.</p>
+      <div id="photo-checklist"></div>
+      <p id="photo-quality-result" class="photo-score" role="status"></p>
+      <ul id="photo-retake-tips" class="photo-tips"></ul>
+      <input name="photo_quality" type="hidden" value="0.35">
+    </fieldset>
     <label>Description words <input name="description_words" type="number" min="0" max="600" value="35"></label>
     <label>Health issues <input name="health_issues" type="number" min="0" max="6" value="1"></label>
     <label>Days in shelter <input name="days_in_shelter" type="number" min="0" max="900" value="140"></label>
@@ -139,8 +170,10 @@
   <span class="step-tag">Step 4</span>
   <h2>Shelter dashboard: fix the profile, not just fund it</h2>
   <p>Premium feature: counterfactual recommendations. We re-score each pet under
-     concrete profile changes and show the predicted risk reduction — the cheapest
-     "donation" is often three better photos.</p>
+     concrete profile changes and rank them by <strong>predicted risk reduction
+     per minute of shelter effort</strong> — the cheapest "donation" is often
+     three better photos. Effort tags are planning estimates; each suggestion
+     names the A/B test that would prove it.</p>
   <div id="shelter-table"></div>
   <h3 id="reco-title">Recommendations</h3>
   <div id="recommendations"></div>
@@ -169,7 +202,9 @@
      never by popularity votes — votes can't override need. Community shares unlock
      sponsor matching instead of deciding who deserves help.</p>
   <div id="spotlight-body"></div>
-  <div class="progress"><div id="spotlight-bar"></div></div>
+  <div class="progress" id="spotlight-progress" role="progressbar"
+       aria-label="Community shares toward sponsor match" aria-valuemin="0"
+       aria-valuemax="100" aria-valuenow="69"><div id="spotlight-bar"></div></div>
   <p class="fineprint" id="spotlight-text"></p>
   <button id="share-spotlight">Share to unlock match (simulated)</button>
 </section>
@@ -221,6 +256,77 @@
      bank accounts, duplicate-profile detection, and public allocation receipts.
      This prototype simulates payments and labels them as such everywhere.</p>
 </section>
+
+<!-- ------------------------------------------------------------ TRUST -->
+<section id="trust" class="card">
+  <span class="step-tag">Trust &amp; transparency</span>
+  <h2>Where the money goes, and what the model can (and can't) say</h2>
+  <div class="trust-grid">
+    <div>
+      <h3>How allocation works, in plain language</h3>
+      <ul>
+        <li>Every pet gets a <strong>long-stay risk score</strong>: the estimated
+          chance it is still waiting after 90 days.</li>
+        <li>Your donation is split by <strong>risk × urgency × unfunded need</strong>,
+          with diminishing returns — the first dollars to a pet help most, so the
+          engine spreads before it concentrates.</li>
+        <li><strong>Fairness caps:</strong> no pet takes more than <strong>35%</strong>
+          of one pool and no shelter more than <strong>55%</strong> (relaxed only
+          if caps would strand funds). Popularity can never outvote need.</li>
+        <li>In our allocation simulation on the real starter data, this routing
+          sent <strong>35.7%</strong> of funds to the highest-risk quartile of
+          pets, vs 25.0% for equal split and 23.1% for popularity-based giving.
+          That is a mechanism simulation, not proof of real-world lift — the
+          A/B plan above is how we'd test it.</li>
+      </ul>
+      <h3>Payments: simulated here, earmarked in production</h3>
+      <p><strong>This prototype moves no real money.</strong> Checkout, sponsor
+        matching and recurring donations are all simulated and labeled as such.
+        In production, donors would pay through a Malaysian gateway (FPX /
+        e-wallet), funds would settle to the verified shelter's registered
+        account earmarked per pet, and every allocation would produce a public
+        receipt. Demo pets on this page are fictional; no live PetFinder.my
+        data was scraped or used.</p>
+    </div>
+    <div>
+      <h3>Model card (summary)</h3>
+      <div class="table-wrap"><table class="model-card">
+        <tbody>
+          <tr><th scope="row">Predicts</th>
+            <td>P(still waiting after 90 days), AdoptionSpeed&nbsp;==&nbsp;4</td></tr>
+          <tr><th scope="row">Trained on</th>
+            <td>PetFinder.my Adoption Prediction starter data, 14,993 profiles;
+              28.0% were long-stay</td></tr>
+          <tr><th scope="row">Model in your browser</th>
+            <td>Gradient boosting (171 trees), 5-fold CV <strong>AUC 0.799</strong>;
+              logistic regression AUC 0.717 is the automatic fallback;
+              a hand-written heuristic scored 0.642</td></tr>
+          <tr><th scope="row">Calibration</th>
+            <td>Predicted vs observed long-stay rates track closely: lowest-risk
+              tenth predicted 2.4% (observed 1.5%), middle 22.3% (20.5%),
+              highest-risk tenth 69.6% (69.5%). Slight over-prediction at the
+              low end, so low scores mean "probably fine", not "certain".</td></tr>
+          <tr><th scope="row">What it uses</th>
+            <td>Age, species, size, sex, breed popularity, photo count,
+              description length, health, vaccination/neutering, fee, coat,
+              shelter pressure</td></tr>
+          <tr><th scope="row">Known limitations</th>
+            <td>The 12-item photo checklist gives a weak-prior guidance estimate
+              (Pawpularity flags, CV R²≈0 — qualitative retake tips only, not a
+              predictive score). Four signals the web form collects — photo quality, sociability,
+              good-with-kids, days-in-shelter — were not in the starter data,
+              so they were constant in training and <strong>do not move the
+              gradient-boosting score</strong> today. Starter data is historical
+              and may not match today's shelters. A risk score estimates
+              waiting time; it is never a measure of a pet's worth, and urgent
+              cases stay eligible regardless of score.</td></tr>
+        </tbody>
+      </table></div>
+      <p class="fineprint">Full metrics, calibration tables and subgroup results
+        are in the Kaggle notebook and <code>metrics_real.json</code> in the repo.</p>
+    </div>
+  </div>
+</section>
 </main>
 
 <footer>
@@ -232,6 +338,7 @@
 
 <script src="model_params.js"></script>
 <script src="model_gb.js"></script>
+<script src="photo_quality_model.js"></script>
 <script>window.FUREVER_USE_GB = true;</script>
 <script src="app.js"></script>
 </body>

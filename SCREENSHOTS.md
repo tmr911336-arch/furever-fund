@@ -1,43 +1,46 @@
-# Screenshots for the Kaggle Writeup media gallery
+# Screenshots for the Kaggle Writeup media gallery (final shot list)
 
-No browser is available in the build environment, so screenshots were not
-captured automatically. `cover.png` / `cover.svg` (original artwork, no
-copyrighted images) are ready to use as the cover. Capture the product
-screenshots below once the demo is deployed (or from a local server).
+The demo is live (GitHub Pages) with the gradient-boosting model in the
+browser: Omar 60%, Milo 46%, Shadow 41% long-stay risk. Capture from the
+live URL (or a local server) so percentages match the Writeup exactly.
+`cover.png` / `cover.svg` are original artwork (no copyrighted images)
+and serve as the Writeup cover.
 
 ## Capture setup
 
-1. Serve the demo: `python3 -m http.server 8000` in this folder, or open the
-   deployed GitHub Pages URL once live.
-2. Use a desktop browser at ~1440×900 for wide shots and a phone (or device
-   toolbar at 390×844) for one mobile shot.
-3. Use the sample pets as-is; do not enter real personal data. Simulated
-   payment labels must stay visible where they appear.
-4. Save as PNG into `assets/` with the filenames below.
+1. Open the deployed demo in a clean browser profile (no personal
+   bookmarks/tabs visible), zoom 100%.
+2. Wide shots at ~1440×900; one mobile shot at 390×844 (phone or device
+   toolbar).
+3. Use the sample pets as-is; enter no real personal data. Keep
+   "simulated" payment labels visible wherever they appear — honesty is
+   part of the pitch.
+4. Save PNGs into `assets/` with the filenames below, in gallery order.
 
-## Shot list
+## Final shot list (gallery order)
 
-| File | What to show | Caption for the Writeup |
-|---|---|---|
-| `assets/cover.png` | Provided cover artwork | “Furever Fund — AI that routes micro-donations to overlooked shelter pets.” |
-| `assets/shot-1-allocation.png` | Donation section with slider at a mid value, sponsor match on, allocation bars visible | “Every donation is split by predicted long-stay risk × urgency × unfunded need, with fairness caps.” |
-| `assets/shot-2-pets.png` | Pet cards with risk badges (include a high-risk senior) | “Risk badges surface the pets popularity-based fundraising overlooks.” |
-| `assets/shot-3-add-pet.png` | Add-a-pet form filled with a fresh example + instant risk result | “Shelters add a pet and get an instant long-stay risk score — judges can test fresh inputs.” |
-| `assets/shot-4-dashboard.png` | Shelter dashboard with profile recommendations | “Counterfactual coaching: concrete profile changes with predicted risk deltas.” |
-| `assets/shot-5-impact.png` | Simulated checkout result / shareable impact card | “Donors see exactly which pets they helped (payments simulated in the demo).” |
-| `assets/shot-6-mobile.png` | Mobile viewport, donation section | “Mobile-first, static, client-side inference — near-zero running cost.” |
-| `assets/shot-7-cost.png` | Cost-per-1,000-users calculator | “Infrastructure cost per 1,000 active users vs funds raised.” |
-| `assets/shot-0-hero.png` | Hero at 1440×900: headline, cover art, floating chip, stat cards | “Need decides. Not cuteness.” |
-| `assets/shot-8-spotlight.png` | Weekly spotlight (dark teal card, illustrated portrait, share progress) | “The spotlight is chosen by need score, never popularity votes.” |
+| # | File | Exact state to capture | Caption for the Writeup |
+|---|---|---|---|
+| 0 | `assets/cover.png` | Provided cover artwork | “Furever Fund — AI that routes micro-donations to overlooked shelter pets.” |
+| 1 | `assets/shot-0-hero.png` | Hero at 1440×900: headline, cover art, “Need decides. Not cuteness.” chip, stat cards | “Need decides. Not cuteness. The overlooked pets get funded first.” |
+| 2 | `assets/shot-1-allocation.png` | Donation section: slider $50, sponsor match ON (match-unlock bar at 20%), recurring toggle ON, allocation bars + summary visible | “Every donation is split by predicted long-stay risk × urgency × unfunded need — Omar, Shadow and Mei first, fairness caps ≤35% per pet, ≤55% per shelter. Sponsor-match unlock progress and simulated monthly giving included.” |
+| 3 | `assets/shot-5-impact.png` | After clicking Simulated checkout: dark impact card with share-text variant buttons (Heartfelt/Data/Short) | “Donors see exactly which pets they helped and share it — payments simulated in the prototype, labeled as such.” |
+| 4 | `assets/shot-2-pets.png` | Pet grid top rows: Omar (60%), Milo (46%), Shadow (41%) risk badges + illustrated portraits | “Risk badges surface the pets popularity-based fundraising overlooks: Omar, 10 years old, waiting 305 days, 60% long-stay risk.” |
+| 5 | `assets/shot-4-dashboard.png` | Shelter dashboard: recommendations for Omar ranked by risk reduction per effort (photos 60%→53%, 2-min effort tag, A/B “Prove it” line) | “Counterfactual coaching ranked by impact per minute of shelter effort — three photos buy Omar −6.8 risk points; each suggestion names its A/B test.” |
+| 6 | `assets/shot-8-spotlight.png` | Weekly spotlight dark-teal card + share progress bar | “The spotlight is chosen by need score (risk × urgency × funding gap), never popularity votes; shares unlock sponsor matching instead.” |
+| 7 | `assets/shot-9-model-card.png` | Trust & transparency section: allocation explanation + model card table (AUC, calibration, limitations) | “Transparent by design: plain-language allocation rules, simulated-payment disclosure, and a model card with calibration and known limitations.” |
+| 8 | `assets/shot-3-add-pet.png` | Add-a-pet form: 12-item photo checklist showing weak-prior guidance estimate + qualitative retake tips, then submitted example + instant risk result line | “Shelters add a pet and get an instant long-stay risk score; the photo checklist is honestly labeled a weak prior (CV R²≈0) with qualitative retake tips — judges can test fresh inputs, no server call.” |
+| 9 | `assets/shot-6-mobile.png` | Mobile 390×844: donation section with match bar and allocation | “Mobile-first, static, client-side inference — near-zero running cost.” |
+| 10 | `assets/shot-7-cost.png` | Cost calculator at defaults (10,000 users, 3%, $18) | “Infrastructure cost per 1,000 active users vs funds raised.” |
 
-After the 2026-12-30 art upgrade, re-capture all shots: pet cards now use
-illustrated SVG portraits, the impact card is a dark shareable card, and the
-hero integrates the cover art. For the demo video, open on the hero (2s),
-then donation slider → allocation bars moving → impact card → spotlight.
+Shots 1–7 are the core gallery if space is tight; 8–10 are supporting.
 
 ## Tips
 
-- Keep each screenshot focused: scroll so the relevant section fills the frame.
-- Avoid browser chrome with personal bookmarks/tabs; use a clean profile or crop.
-- Re-capture after the real-data model is swapped in, so risk percentages
-  match the final Writeup numbers.
+- Scroll so the relevant section fills the frame; the sticky topbar is
+  fine to include.
+- Capture allocation/impact shots in one session in order (2 → 3) so the
+  numbers tell one story; note checkout marks funds as raised, so reload
+  before re-capturing shot 2.
+- Re-capture if model numbers change; captions above assume Omar 60%,
+  Milo 46%, Shadow 41%, AUC 0.799.

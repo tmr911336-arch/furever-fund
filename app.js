@@ -88,6 +88,80 @@ function predictRisk(pet, model) {
 
 function riskTier(p) { return p >= 0.42 ? "high" : p >= 0.24 ? "med" : "low"; }
 
+/* ------------------------------------------- Pawpularity photo quality */
+/* Pawpularity photo checklist (notebook section 7, starter data,
+   9,912 photos; Private Version 3). Honest result: the 12 binary flags
+   do NOT predict the Pawpularity score (5-fold CV R2 ~ 0; mean RMSE
+   20.595, ridge 20.596, GBM 20.640) - several flags are near-constant
+   and the score mostly reflects image content. The exported trees in
+   photo_quality_model.js (parity 7.816e-14) therefore provide only a
+   weak-prior guidance estimate in the browser. IMPORTANT: this score is NOT an input with learned
+   weight in the long-stay GB model above - photo_quality was constant
+   (0.5) in that model's training data, so it has no splits there. It
+   powers retake suggestions and display only, so a bad photo triggers
+   help, never a second penalty. Ridge fallback if trees are absent. */
+const PHOTO_MODEL = (typeof window !== "undefined" &&
+  window.FUREVER_PHOTO_QUALITY_MODEL) || null;
+
+/* Plain-language retake tip per factor, direction that usually helps
+   (want=1 tick it, want=0 untick it), and a qualitative priority based
+   on flag-score correlation (Eyes .144, Face .139, Near .122, ...).
+   "Human" is ambiguous, so no directional tip. Tips are qualitative:
+   the weak prior cannot support predicted-gain numbers. */
+const PHOTO_TIPS = {
+  "Subject Focus": { want: 1, tip: "Make the pet the clear, in-focus subject", priority: 9 },
+  "Eyes":          { want: 1, tip: "Get the eyes visible, looking near the camera (treat or squeaker above the lens)", priority: 1 },
+  "Face":          { want: 1, tip: "Show the face - shoot at the pet's eye level, not from above", priority: 2 },
+  "Near":          { want: 1, tip: "Move closer so the pet fills most of the frame", priority: 3 },
+  "Action":        { want: 1, tip: "Catch a moment of play or interaction", priority: 11 },
+  "Accessory":     { want: 1, tip: "A bandana or favourite toy can add character", priority: 10 },
+  "Group":         { want: 0, tip: "Use a solo portrait - group shots hide the individual pet", priority: 8 },
+  "Collage":       { want: 0, tip: "Replace the collage with one clean photo", priority: 6 },
+  "Occlusion":     { want: 0, tip: "Retake so nothing blocks or crops the pet (bars, hands, frame edge)", priority: 5 },
+  "Info":          { want: 0, tip: "Remove text, overlays or watermarks from the photo", priority: 7 },
+  "Blur":          { want: 0, tip: "Retake in brighter light and tap to focus - avoid blur", priority: 4 },
+};
+
+function predictPhotoScore(answers) {
+  /* answers: array of 12 0/1 in PHOTO_MODEL.feature_names order.
+     Returns predicted Pawpularity score clipped to [0, 100]. */
+  if (!PHOTO_MODEL) return null;
+  const g = PHOTO_MODEL.gbm_trees;
+  let pred;
+  if (g && Array.isArray(g.trees) && g.trees.length) {
+    let total = 0;
+    for (const tree of g.trees) {
+      let node = 0;
+      while (tree.f[node] >= 0) {
+        node = answers[tree.f[node]] <= tree.t[node] ? tree.l[node] : tree.r[node];
+      }
+      total += tree.v[node];
+    }
+    pred = g.baseline + (g.leaf_scale == null ? 1 : g.leaf_scale) * total;
+  } else if (PHOTO_MODEL.ridge_fallback) {
+    const r = PHOTO_MODEL.ridge_fallback;
+    pred = r.intercept;
+    for (let i = 0; i < answers.length; i++) {
+      pred += r.weights_standardized[i] *
+        ((answers[i] - r.feature_mean[i]) / r.feature_std[i]);
+    }
+  } else return null;
+  return Math.max(0, Math.min(100, pred));
+}
+
+function photoRetakeTips(answers) {
+  /* Qualitative tips for weak factors, ordered by checklist priority
+     (correlation-informed). No gain numbers: CV R2 ~ 0. */
+  if (!PHOTO_MODEL) return [];
+  const tips = [];
+  PHOTO_MODEL.feature_names.forEach((key, i) => {
+    const spec = PHOTO_TIPS[key];
+    if (!spec || answers[i] === spec.want) return;
+    tips.push({ key, tip: spec.tip, priority: spec.priority });
+  });
+  return tips.sort((x, y) => x.priority - y.priority).slice(0, 4);
+}
+
 /* ---------------------------------------------------------- allocation */
 /* Greedy marginal-utility allocation with diminishing returns,
    per-pet cap (35% of pool) and per-shelter cap (55% of pool).
@@ -178,22 +252,59 @@ const SAMPLE_PETS = [
 ];
 
 /* --------------------------------------------------- recommendations */
+/* Counterfactual profile fixes, ranked by predicted risk reduction per
+   unit of shelter effort (points per 10 minutes of staff time), not raw
+   delta alone — a 2-minute photo fix that buys 4 points beats a half-day
+   vet trip that buys 5. Effort estimates are planning assumptions for
+   ranking, stated in the UI; each recommendation carries the A/B test
+   that would prove (or refute) its predicted effect. */
 function recommendations(pet) {
   const base = pet.risk;
   const tries = [
-    ["Add 3 bright, eye-level photos", { photo_count: pet.photo_count + 3, photo_quality: Math.max(pet.photo_quality, 0.85) }],
-    ["Expand the story to ~150 words (personality, routine, ideal home)", { description_words: Math.max(pet.description_words, 150) }],
-    ["Complete vaccination + neutering and badge it on the profile", { vaccinated: true, neutered: true }],
-    ["Waive or sponsor the adoption fee", { fee_usd: 0 }],
-    ["Add a short sociability video / foster notes (raise sociability signal)", { sociability: Math.min(1, pet.sociability + 0.25) }],
+    {
+      label: "Add 3 bright, eye-level photos",
+      patch: { photo_count: pet.photo_count + 3, photo_quality: Math.max(pet.photo_quality, 0.85) },
+      effortMin: 2, effortTag: "2 min · phone photos",
+      abTest: "Randomize eligible profiles to +3 photos vs as-is; compare inquiry rate and days-to-adoption over 60 days.",
+    },
+    {
+      label: "Expand the story to ~150 words (personality, routine, ideal home)",
+      patch: { description_words: Math.max(pet.description_words, 150) },
+      effortMin: 10, effortTag: "10 min · writing",
+      abTest: "A/B the long story against the short one within shelter; primary metric profile-view → inquiry conversion.",
+    },
+    {
+      label: "Complete vaccination + neutering and badge it on the profile",
+      patch: { vaccinated: true, neutered: true },
+      effortMin: 240, effortTag: "half day · vet visit",
+      abTest: "Stepped-wedge rollout as vet slots allow; compare adoption hazard before/after badging, stratified by risk tier.",
+    },
+    {
+      label: "Waive or sponsor the adoption fee",
+      patch: { fee_usd: 0 },
+      effortMin: 5, effortTag: "5 min · sponsor ask",
+      abTest: "Randomize fee-waiver badges on high-risk pets; measure inquiry lift per dollar of fee sponsored.",
+    },
+    {
+      label: "Add a short sociability video / foster notes (raise sociability signal)",
+      patch: { sociability: Math.min(1, pet.sociability + 0.25) },
+      effortMin: 15, effortTag: "15 min · video + notes",
+      abTest: "A/B video vs photos-only listings; track shares, inquiries and returns within 30 days of adoption.",
+    },
   ];
   return tries
-    .map(([label, patch]) => {
-      const p2 = predictRisk(Object.assign({}, pet, patch));
-      return { label, from: base, to: p2, delta: base - p2 };
+    .map((t) => {
+      const p2 = predictRisk(Object.assign({}, pet, t.patch));
+      const delta = base - p2;
+      return {
+        label: t.label, from: base, to: p2, delta,
+        effortMin: t.effortMin, effortTag: t.effortTag, abTest: t.abTest,
+        // Efficiency: predicted risk points bought per 10 minutes of effort.
+        per10Min: (delta * 100) / (t.effortMin / 10),
+      };
     })
     .filter((r) => r.delta > 0.005)
-    .sort((a, b) => b.delta - a.delta);
+    .sort((a, b) => b.per10Min - a.per10Min);
 }
 
 /* ------------------------------------------------------------ cost */
@@ -303,16 +414,34 @@ if (typeof document !== "undefined") {
     }).join("");
   }
 
+  const MATCH_CAP = 250;
+  let lastImpact = null; // last simulated checkout, for share-copy variants
+
   function currentPool() {
     const amount = Number($("amount").value);
-    const match = $("match").checked ? Math.min(amount, 250) : 0;
-    return { amount, match, pool: amount + match };
+    const match = $("match").checked ? Math.min(amount, MATCH_CAP) : 0;
+    const recurring = $("recurring").checked;
+    return { amount, match, pool: amount + match, recurring };
   }
 
   function renderAllocation() {
-    const { amount, match, pool } = currentPool();
-    $("amount-out").textContent = money(amount);
-    $("pool-out").textContent = money(pool) + (match ? ` (incl. ${money(match)} sponsor match)` : "");
+    const { amount, match, pool, recurring } = currentPool();
+    $("amount-out").textContent = money(amount) + (recurring ? " / month" : "");
+    $("pool-out").textContent = money(pool) + (match ? ` (incl. ${money(match)} sponsor match)` : "") +
+      (recurring ? ` per month · ${money(pool * 12)} over a year (simulated)` : "");
+    // Sponsor match-unlock progress: how much of this week's match pool
+    // this donation unlocks.
+    const matchPct = Math.round((match / MATCH_CAP) * 100);
+    $("match-bar").style.width = matchPct + "%";
+    $("match-progress").setAttribute("aria-valuenow", String(matchPct));
+    $("match-text").textContent = match
+      ? `Your ${money(amount)} unlocks ${money(match)} of this week's ${money(MATCH_CAP)} sponsor match (${matchPct}%). ` +
+        (match >= MATCH_CAP
+          ? "Match fully unlocked — every extra dollar still goes to the pets."
+          : `${money(MATCH_CAP - match)} of match is still on the table.`)
+      : `Sponsor match is off — turn it on to unlock up to ${money(MATCH_CAP)} of matching funds.`;
+    $("checkout").textContent = recurring
+      ? "Simulated checkout — monthly" : "Simulated checkout";
     const rows = allocate(pool, pets, { urgentBoost: $("urgent-boost").checked });
     const max = rows.length ? rows[0].amount : 1;
     $("allocation").innerHTML = rows.length ? rows.map((r) => `
@@ -342,13 +471,24 @@ if (typeof document !== "undefined") {
         <td>${p.days_in_shelter}d</td><td>${money(Math.max(0, p.goal_usd - p.raised_usd))}</td></tr>`).join("") +
       "</tbody></table></div>";
     const focus = sorted[0];
-    $("reco-title").textContent = `Recommendations for ${focus.name} (highest risk)`;
+    $("reco-title").textContent =
+      `Recommendations for ${focus.name} (highest risk, ${Math.round(focus.risk * 100)}%) — ranked by risk reduction per effort`;
     const recos = recommendations(focus);
-    $("recommendations").innerHTML = recos.length ? recos.map((r) =>
-      `<div class="reco"><div><strong>${r.label}</strong><br>
-       Predicted long-stay risk ${Math.round(r.from * 100)}% → ${Math.round(r.to * 100)}%
-       <span class="fineprint">(model counterfactual)</span></div>
-       <div class="delta"><strong>−${Math.round(r.delta * 100)} pts</strong><span>risk reduction</span></div></div>`).join("")
+    $("recommendations").innerHTML = recos.length ? recos.map((r, i) =>
+      `<div class="reco">
+         <span class="reco-rank" aria-label="Rank ${i + 1}">${i + 1}</span>
+         <div class="reco-body"><strong>${r.label}</strong>
+           <span class="effort-tag">${r.effortTag}</span><br>
+           Predicted long-stay risk <strong>${Math.round(r.from * 100)}% → ${Math.round(r.to * 100)}%</strong>
+           <span class="fineprint">(model counterfactual, before/after)</span>
+           <span class="reco-meter" aria-hidden="true">
+             <i class="from" style="width:${Math.round(r.from * 100)}%"></i>
+             <i class="to" style="width:${Math.round(r.to * 100)}%"></i></span>
+           <span class="reco-ab"><strong>Prove it:</strong> ${r.abTest}</span>
+         </div>
+         <div class="delta"><strong>−${(r.delta * 100).toFixed(1)} pts</strong>
+           <span>${r.per10Min.toFixed(1)} pts / 10 min effort</span></div>
+       </div>`).join("")
       : "<p>No profile fix moves the needle — this pet mainly needs funding and spotlighting.</p>";
   }
 
@@ -370,6 +510,8 @@ if (typeof document !== "undefined") {
          </div>
        </div>`;
     $("spotlight-bar").style.width = Math.min(100, (shares / shareGoal) * 100) + "%";
+    $("spotlight-progress").setAttribute("aria-valuenow",
+      String(Math.round(Math.min(100, (shares / shareGoal) * 100))));
     $("spotlight-text").textContent =
       `${shares}/${shareGoal} community shares — at ${shareGoal}, a sponsor unlocks a $500 matching pool for high-risk pets.`;
   }
@@ -394,23 +536,56 @@ if (typeof document !== "undefined") {
 
   function renderAll() { renderStats(); renderPets(); renderAllocation(); renderShelter(); renderSpotlight(); renderCost(); }
 
-  ["amount", "match", "urgent-boost"].forEach((id) =>
+  ["amount", "match", "urgent-boost", "recurring"].forEach((id) =>
     $(id).addEventListener("input", renderAllocation));
   ["users", "conv", "avg"].forEach((id) =>
     $(id).addEventListener("input", renderCost));
 
+  /* Share-copy variants for the impact card: same facts, three voices.
+     All keep the simulated-payment disclosure. */
+  function impactCopy(variant) {
+    const d = lastImpact;
+    if (!d) return "";
+    const per = d.recurring ? " every month" : "";
+    if (variant === "data") {
+      return `Long-stay risk, not cuteness, split my ${money(d.pool)}${per} across ${d.count} shelter pets ` +
+        `(most to ${d.names}). Model: gradient boosting, AUC 0.799 on 14,993 PetFinder.my profiles; ` +
+        `fairness caps ≤35% per pet, ≤55% per shelter. Expected impact +${d.lift.toFixed(2)} adoptions. ` +
+        `(Simulated payment — prototype.)`;
+    }
+    if (variant === "short") {
+      return `${money(d.pool)}${per} → ${d.count} overlooked shelter pets, routed by need. ` +
+        `Need decides. Not cuteness. (Simulated — prototype.)`;
+    }
+    return `I routed ${money(d.pool)} (${money(d.amount)} mine${d.match ? " + sponsor match" : ""})${per} ` +
+      `to ${d.count} overlooked shelter pets — most to ${d.names}, the ones who wait longest. ` +
+      `Expected impact: +${d.lift.toFixed(2)} adoptions. (Simulated payment — prototype.)`;
+  }
+
+  function setImpactVariant(variant) {
+    $("impact-text").textContent = impactCopy(variant);
+    document.querySelectorAll(".variant-btn").forEach((b) =>
+      b.setAttribute("aria-pressed", String(b.dataset.variant === variant)));
+    $("copy-done").textContent = "";
+  }
+
+  document.querySelectorAll(".variant-btn").forEach((b) =>
+    b.addEventListener("click", () => setImpactVariant(b.dataset.variant)));
+
   $("checkout").addEventListener("click", () => {
-    const { amount, pool } = currentPool();
+    const { amount, match, pool, recurring } = currentPool();
     const rows = allocate(pool, pets, { urgentBoost: $("urgent-boost").checked });
     // Simulated settlement: mark funds as raised so the pool visibly changes.
+    // (Recurring is simulated too: only this month's pool is applied.)
     for (const r of rows) r.pet.raised_usd = Math.min(r.pet.goal_usd, r.pet.raised_usd + r.amount);
-    const names = rows.slice(0, 3).map((r) => r.pet.name).join(", ");
-    const lift = rows.reduce((s, r) => s + r.expectedLift, 0);
-    $("impact-text").textContent =
-      `I routed ${money(pool)} (${money(amount)} mine + sponsor match) to ${rows.length} overlooked shelter pets — ` +
-      `most to ${names}. Expected impact: +${lift.toFixed(2)} adoptions. (Simulated payment — prototype.)`;
+    lastImpact = {
+      amount, match, pool, recurring,
+      count: rows.length,
+      names: rows.slice(0, 3).map((r) => r.pet.name).join(", "),
+      lift: rows.reduce((s, r) => s + r.expectedLift, 0),
+    };
+    setImpactVariant("heartfelt");
     $("impact-card").hidden = false;
-    $("copy-done").textContent = "";
     renderAll();
   });
 
@@ -447,11 +622,45 @@ if (typeof document !== "undefined") {
     pet.risk = predictRisk(pet);
     pets.push(pet);
     $("form-result").textContent =
-      `${pet.name} scored ${Math.round(pet.risk * 100)}% long-stay risk (${riskTier(pet.risk)}) ` +
+      `${pet.name} scored ${Math.round(pet.risk * 100)}% long-stay risk (${riskTier(pet.risk)}), ` +
+      `photo guidance estimate ~${Math.round(pet.photo_quality * 100)}/100 (weak prior, guidance only) ` +
       `and joined the allocation pool — scroll up to see the donation split change.`;
     renderAll();
-    document.getElementById("donate").scrollIntoView({ behavior: "smooth" });
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("donate").scrollIntoView(
+      { behavior: reduceMotion ? "auto" : "smooth" });
   });
+
+  /* Photo checklist (add-pet flow): render the 12 plain-language
+     questions from the model export, score live, show retake tips.
+     The computed photo_quality is stored on the pet for display; it
+     does not move the long-stay risk score (constant in training). */
+  (function initPhotoChecklist() {
+    const box = document.getElementById("photo-checklist");
+    if (!box || !PHOTO_MODEL) return;
+    const defaults = { "Face": 1, "Near": 1 };
+    box.innerHTML = PHOTO_MODEL.checklist.map((item, i) =>
+      `<label class="check"><input type="checkbox" name="paw_${i}"` +
+      `${defaults[item.key] ? " checked" : ""}> ${item.question}</label>`).join("");
+    const update = () => {
+      const answers = PHOTO_MODEL.checklist.map((_, i) =>
+        box.querySelector(`input[name="paw_${i}"]`).checked ? 1 : 0);
+      const score = predictPhotoScore(answers);
+      const hidden = document.querySelector('input[name="photo_quality"]');
+      if (hidden && score != null) hidden.value = (score / 100).toFixed(3);
+      $("photo-quality-result").textContent = score == null
+        ? "Photo guidance estimate unavailable - suggestions only."
+        : `Photo guidance estimate: ~${score.toFixed(0)}/100 (weak prior - the ` +
+          `checklist flags barely predict photo popularity, CV R\u00b2\u22480; ` +
+          `qualitative retake guidance only, not part of the long-stay risk score).`;
+      const tips = photoRetakeTips(answers);
+      $("photo-retake-tips").innerHTML = tips.length
+        ? tips.map((t) => `<li>${t.tip}</li>`).join("")
+        : "<li>This photo already ticks the helpful boxes - nice shot.</li>";
+    };
+    box.addEventListener("change", update);
+    update();
+  })();
 
   renderAll();
 }

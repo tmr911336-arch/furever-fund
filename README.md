@@ -14,17 +14,27 @@ Donors fund the cutest profiles first; senior, large, dark-coated and
 special-needs pets wait. Furever Fund:
 
 1. **Predicts** each pet's probability of still waiting after 90 days
-   (logistic-regression model in the browser today; the stronger
-   gradient-boosting export is parity-verified and feature-flagged,
-   awaiting file retrieval from Kaggle — see below).
+   (parity-verified gradient-boosting model, AUC 0.7991, running live in
+   the browser; logistic regression, AUC 0.7174, is the automatic
+   fallback — see below).
 2. **Allocates** every donation across pets with a greedy marginal-utility
    optimizer weighted by risk × urgency × unfunded need, with fairness caps
    (≤35% of a pool per pet, ≤55% per shelter) so popular pets and large
-   shelters cannot capture everything.
+   shelters cannot capture everything. Sensitivity analysis:
+   [`ALLOCATION_SENSITIVITY.md`](ALLOCATION_SENSITIVITY.md).
 3. **Improves** profiles: shelters get counterfactual recommendations
-   (e.g. “add 3 bright photos: 60% → 53% predicted risk”).
+   (e.g. “add 3 bright photos: 60% → 53% predicted risk”), ranked on the
+   dashboard by predicted efficiency so rescuers know what to fix first.
 4. **Engages** the community with a weekly spotlight chosen by *need*, where
-   shares unlock sponsor matching instead of votes deciding who gets help.
+   shares unlock sponsor matching (match-unlock: 1.0x on top-quartile-risk
+   allocation enlarges a $10k donor pool to ~$16.1k) instead of votes
+   deciding who gets help. Donors can give one-off or simulated recurring
+   gifts and receive a shareable impact card.
+5. **Shows its work**: an on-site trust/model-card section states the
+   training data, AUC, calibration, which form fields carry no learned
+   weight, and that all payments are simulated. Operating-cost model
+   (≈$0.05 infra per 1,000 users; mid scenario $300 raised / $282 net /
+   94.1% margin): [`COST_MODEL.md`](COST_MODEL.md).
 
 ## Run the demo
 
@@ -81,8 +91,7 @@ discrete log-features whose values exactly equal the threshold and
 corrupting 99.9% of rows; full-precision export fixed it. The verified
 `model_gb.js` was retrieved from Kaggle output on 2026-12-30 and is now
 enabled on the site (`window.FUREVER_USE_GB = true` in `index.html`), with
-logistic regression as the automatic fallback if the GB file fails to load. Size/accuracy sweep (notebook
-§7): the chosen 171-tree export is 389 KB; a 15-leaf variant (262 trees,
+logistic regression as the automatic fallback if the GB file fails to load. Size/accuracy sweep: the chosen 171-tree export is 389 KB; a 15-leaf variant (262 trees,
 217.6 KB, 58.8 KB gzipped) still reaches CV AUC 0.7992 as a budget option,
 while 31-leaf/300-iter reaches 0.7998 at 435 KB.
 
@@ -114,7 +123,10 @@ dark coat (n=11,861) 0.715, few-photo pets ≤2 (n=5,934, prevalence 33.3%)
 | `SUBMISSION_CHECKLIST.md` | Deadlines, Writeup/notebook/demo/video/repo items, licence notes |
 | `assets/cover.png`, `assets/cover.svg`, `SCREENSHOTS.md` | Original cover artwork + screenshot capture plan |
 | `WRITEUP_DRAFT.md` | Draft Kaggle Writeup (≤1,500 words) |
-| `COST_MODEL.md` | Cost per 1,000 active users vs funds raised |
+| `ALLOCATION_SENSITIVITY.md` + `allocation_sensitivity.py` | Allocation mechanism sensitivity: fairness caps as guardrails (fairness cost ≤1.8pp), risk exponent, 1.0x matching ($10k → ~$16.1k), threshold-curve limitation |
+| `COST_MODEL.md` | Cost per 1,000 active users vs funds raised (≈$0.05 infra; mid scenario $300/$282/94.1%), FPX/DuitNow rails, escrow money flow, verification & compliance |
+| `PAWPULARITY_PLAN.md` | Pawpularity photo checklist (notebook §7, v3.5, Kaggle Private Version 3): no-fake-join design, weak-prior guidance estimate (CV R²≈0), 12-item checklist in add-pet flow, validation protocol |
+| `photo_quality_model.js` / `.json` | Pawpularity GB export (200 trees, parity 7.816e-14); weak-prior checklist guidance estimate only — CV R²≈0, not a predictive model, not a long-stay model weight |
 | `DEMO_SCRIPT.md` | ≤3-minute demo video script |
 | `LICENSE` | MIT |
 
@@ -155,7 +167,22 @@ dark coat (n=11,861) 0.715, few-photo pets ≤2 (n=5,934, prevalence 33.3%)
 4. ~~Publish public GitHub repo (MIT) and deploy demo via GitHub Pages~~ —
    done 2026-12-30 (<https://tmr911336-arch.github.io/furever-fund/>);
    keep it online through judging.
-5. Record the ≤3-minute demo video from `DEMO_SCRIPT.md`; capture
-   screenshots per `SCREENSHOTS.md` (cover artwork already in `assets/`).
-6. Finalize the Writeup with real-data metrics and the live demo link.
-   See `SUBMISSION_CHECKLIST.md`.
+5. ~~Run notebook **v3.5** (§7 Pawpularity + text features) on Kaggle~~ —
+   done 2026-12-30, Private Version 3. Pawpularity (9,912 photos, mean
+   38.08, sd 20.60) 5-fold CV: mean RMSE 20.595 (R² −0.0004), ridge
+   20.596 (−0.0005), GBM 20.640 (−0.0047) — the 12 binary flags do
+   **not** predict the score (several are near-constant: Subject Focus
+   0.991, Eyes 0.934, Face 0.904; correlations Eyes 0.144, Face 0.139,
+   Near 0.122 are directionally sensible). Export parity 7.816e-14,
+   200 trees; sanity clear close-up 0.377 vs blurry collage 0.360.
+   The checklist therefore ships as a **weak-prior guidance estimate**
+   with qualitative retake tips and structured data collection for
+   validation — not a predictive model, and no long-stay model weight.
+   Description-text features were an honest null: logistic AUC 0.6586
+   → 0.6585 with text (Δ −0.0001, Brier 0.1883 → 0.1885); no text
+   features shipped. See `PAWPULARITY_PLAN.md`.
+6. Capture screenshots per `SCREENSHOTS.md` (cover artwork already in
+   `assets/`) and record the ≤3-minute demo video from `DEMO_SCRIPT.md`.
+7. Finalize the Writeup (draft in `WRITEUP_DRAFT.md`, ≤1,500 words, with
+   live demo link) and submit **only after explicit approval** of the
+   final package. See `SUBMISSION_CHECKLIST.md`.
