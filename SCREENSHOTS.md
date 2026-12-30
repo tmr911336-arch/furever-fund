@@ -27,6 +27,13 @@ screenshots below once the demo is deployed (or from a local server).
 | `assets/shot-5-impact.png` | Simulated checkout result / shareable impact card | “Donors see exactly which pets they helped (payments simulated in the demo).” |
 | `assets/shot-6-mobile.png` | Mobile viewport, donation section | “Mobile-first, static, client-side inference — near-zero running cost.” |
 | `assets/shot-7-cost.png` | Cost-per-1,000-users calculator | “Infrastructure cost per 1,000 active users vs funds raised.” |
+| `assets/shot-0-hero.png` | Hero at 1440×900: headline, cover art, floating chip, stat cards | “Need decides. Not cuteness.” |
+| `assets/shot-8-spotlight.png` | Weekly spotlight (dark teal card, illustrated portrait, share progress) | “The spotlight is chosen by need score, never popularity votes.” |
+
+After the 2026-12-30 art upgrade, re-capture all shots: pet cards now use
+illustrated SVG portraits, the impact card is a dark shareable card, and the
+hero integrates the cover art. For the demo video, open on the hero (2s),
+then donation slider → allocation bars moving → impact card → spotlight.
 
 ## Tips
 

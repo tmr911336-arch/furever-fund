@@ -223,10 +223,55 @@ if (typeof document !== "undefined") {
   let shares = 137; const shareGoal = 200;
 
   function pawSVG() {
-    return '<svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="68" rx="24" ry="19"/>' +
+    return '<svg class="paw" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="68" rx="24" ry="19"/>' +
       '<ellipse cx="20" cy="46" rx="10" ry="14"/><ellipse cx="40" cy="32" rx="10" ry="15"/>' +
       '<ellipse cx="62" cy="32" rx="10" ry="15"/><ellipse cx="82" cy="46" rx="10" ry="14"/></svg>';
   }
+
+  /* Illustrated pet portrait (inline SVG, no photos / no requests).
+     Deterministic per pet: species ears/muzzle, coat from dark_coat,
+     backdrop hue constrained to a warm pastel range. */
+  function nameHash(name) {
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+    return h;
+  }
+  function petArt(p) {
+    const h = nameHash(p.name);
+    const bgHue = 28 + (h % 5) * 38;               // warm-to-teal pastel family
+    const coat = p.dark_coat ? "#453a56" : ["#e8b06a", "#d99a55", "#f0c98f", "#c98a5e"][h % 4];
+    const coatDark = p.dark_coat ? "#332a44" : ["#c98a45", "#b57a3e", "#d9a862", "#a96f47"][h % 4];
+    const muzzle = p.dark_coat ? "#6a5c84" : "#fff1dd";
+    const ear = p.species === "cat"
+      ? `<path d="M62 62 L52 22 L88 40 Z" fill="${coatDark}"/><path d="M138 62 L148 22 L112 40 Z" fill="${coatDark}"/>
+         <path d="M64 54 L58 32 L80 42 Z" fill="#f4a9bc"/><path d="M136 54 L142 32 L120 42 Z" fill="#f4a9bc"/>`
+      : `<ellipse cx="52" cy="78" rx="17" ry="34" fill="${coatDark}" transform="rotate(14 52 78)"/>
+         <ellipse cx="148" cy="78" rx="17" ry="34" fill="${coatDark}" transform="rotate(-14 148 78)"/>`;
+    const whiskers = p.species === "cat"
+      ? `<g stroke="#8a7a68" stroke-width="2" stroke-linecap="round" opacity=".7">
+           <path d="M38 104 L66 100"/><path d="M40 114 L66 110"/>
+           <path d="M162 104 L134 100"/><path d="M160 114 L134 110"/></g>` : "";
+    const patch = h % 3 === 0
+      ? `<ellipse cx="128" cy="72" rx="20" ry="16" fill="${coatDark}" opacity=".55"/>` : "";
+    return `<svg viewBox="0 0 200 150" role="img" aria-label="Illustrated portrait of ${p.name}">
+      <rect width="200" height="150" fill="hsl(${bgHue},72%,88%)"/>
+      <circle cx="168" cy="26" r="17" fill="#ffd9a0"/>
+      <path d="M0 150 L0 122 Q55 100 105 118 T200 112 L200 150 Z" fill="hsl(${bgHue},45%,76%)"/>
+      ${ear}
+      <ellipse cx="100" cy="88" rx="52" ry="46" fill="${coat}"/>
+      ${patch}
+      <ellipse cx="100" cy="108" rx="27" ry="20" fill="${muzzle}"/>
+      <circle cx="80" cy="82" r="6" fill="#26202e"/><circle cx="120" cy="82" r="6" fill="#26202e"/>
+      <circle cx="82" cy="80" r="2" fill="#fff"/><circle cx="122" cy="80" r="2" fill="#fff"/>
+      <path d="M92 102 Q100 96 108 102 Q104 112 100 112 Q96 112 92 102Z" fill="#26202e"/>
+      <path d="M100 112 Q100 120 90 120 M100 112 Q100 120 110 120" stroke="#26202e"
+        stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <ellipse cx="64" cy="102" rx="9" ry="6" fill="#f4a9bc" opacity=".75"/>
+      <ellipse cx="136" cy="102" rx="9" ry="6" fill="#f4a9bc" opacity=".75"/>
+      ${whiskers}
+    </svg>`;
+  }
+
   function ageLabel(m) {
     return m < 12 ? m + " mo" : (Math.round(m / 12 * 10) / 10) + " yr";
   }
@@ -243,13 +288,14 @@ if (typeof document !== "undefined") {
       const tier = riskTier(p.risk);
       const pct = Math.min(100, (p.raised_usd / p.goal_usd) * 100);
       return `<article class="pet">
-        <div class="avatar" style="background:linear-gradient(135deg,hsl(${p.hue},65%,55%),hsl(${(p.hue + 40) % 360},70%,42%))">${p.name[0]}${pawSVG()}</div>
+        <div class="avatar">${petArt(p)}</div>
         <h3>${p.name}</h3>
         <p class="meta">${p.species === "dog" ? "Dog" : "Cat"} · ${ageLabel(p.age_months)} · ${p.size}
           ${p.dark_coat ? "· dark coat" : ""}${p.special_needs ? " · special needs" : ""}<br>${p.shelter} · waiting ${p.days_in_shelter} days</p>
         <span class="badge ${tier}">${Math.round(p.risk * 100)}% long-stay risk</span>
+        <div class="risk-meter" aria-hidden="true"><i class="${tier}" style="width:${Math.round(p.risk * 100)}%"></i></div>
         <div class="needbar"><i style="width:${pct}%"></i></div>
-        <small>${money(p.raised_usd)} of ${money(p.goal_usd)} care goal funded</small>
+        <small><strong>${money(p.raised_usd)}</strong> of ${money(p.goal_usd)} care goal funded (${Math.round(pct)}%)</small>
       </article>`;
     }).join("");
   }
@@ -266,12 +312,14 @@ if (typeof document !== "undefined") {
     $("pool-out").textContent = money(pool) + (match ? ` (incl. ${money(match)} sponsor match)` : "");
     const rows = allocate(pool, pets, { urgentBoost: $("urgent-boost").checked });
     const max = rows.length ? rows[0].amount : 1;
-    $("allocation").innerHTML = rows.map((r) => `
+    $("allocation").innerHTML = rows.length ? rows.map((r) => `
       <div class="alloc-row">
-        <span><strong>${r.pet.name}</strong> <small>${r.pet.shelter} · ${Math.round(r.pet.risk * 100)}% risk · waiting ${r.pet.days_in_shelter}d</small></span>
-        <strong>${money(r.amount)}</strong>
+        <span class="chip" style="background:hsl(${28 + (nameHash(r.pet.name) % 5) * 38},55%,42%)">${r.pet.name[0]}</span>
+        <span><strong>${r.pet.name}</strong><small>${r.pet.shelter} · ${Math.round(r.pet.risk * 100)}% risk · waiting ${r.pet.days_in_shelter}d</small></span>
+        <span class="amt">${money(r.amount)}</span>
         <span class="bar"><i style="width:${(r.amount / max) * 100}%"></i></span>
-      </div>`).join("");
+      </div>`).join("")
+      : `<div class="empty-state">${pawSVG()}<br>Every pet in the pool is fully funded. Add a new pet below to see the allocation engine work.</div>`;
     const lift = rows.reduce((s, r) => s + r.expectedLift, 0);
     const highShare = rows.filter((r) => riskTier(r.pet.risk) === "high")
       .reduce((s, r) => s + r.amount, 0);
@@ -285,18 +333,19 @@ if (typeof document !== "undefined") {
   function renderShelter() {
     const sorted = [...pets].sort((a, b) => b.risk - a.risk);
     $("shelter-table").innerHTML =
-      "<table><tr><th>Pet</th><th>Shelter</th><th>Risk</th><th>Waiting</th><th>Funding gap</th></tr>" +
+      '<div class="table-wrap"><table><thead><tr><th>Pet</th><th>Shelter</th><th>Risk</th><th>Waiting</th><th>Funding gap</th></tr></thead><tbody>' +
       sorted.map((p) => `<tr><td><strong>${p.name}</strong></td><td>${p.shelter}</td>
         <td><span class="badge ${riskTier(p.risk)}">${Math.round(p.risk * 100)}%</span></td>
         <td>${p.days_in_shelter}d</td><td>${money(Math.max(0, p.goal_usd - p.raised_usd))}</td></tr>`).join("") +
-      "</table>";
+      "</tbody></table></div>";
     const focus = sorted[0];
     $("reco-title").textContent = `Recommendations for ${focus.name} (highest risk)`;
     const recos = recommendations(focus);
     $("recommendations").innerHTML = recos.length ? recos.map((r) =>
-      `<div class="reco"><strong>${r.label}</strong><br>
+      `<div class="reco"><div><strong>${r.label}</strong><br>
        Predicted long-stay risk ${Math.round(r.from * 100)}% → ${Math.round(r.to * 100)}%
-       (−${Math.round(r.delta * 100)} pts, model counterfactual)</div>`).join("")
+       <span class="fineprint">(model counterfactual)</span></div>
+       <div class="delta"><strong>−${Math.round(r.delta * 100)} pts</strong><span>risk reduction</span></div></div>`).join("")
       : "<p>No profile fix moves the needle — this pet mainly needs funding and spotlighting.</p>";
   }
 
@@ -305,9 +354,18 @@ if (typeof document !== "undefined") {
       Math.max(0, p.goal_usd - p.raised_usd);
     const star = [...pets].sort((a, b) => need(b) - need(a))[0];
     $("spotlight-body").innerHTML =
-      `<p><strong>${star.name}</strong> (${star.shelter}) — ${Math.round(star.risk * 100)}% long-stay risk,
-       waiting ${star.days_in_shelter} days, ${money(Math.max(0, star.goal_usd - star.raised_usd))} still needed.
-       Chosen by need score, not votes.</p>`;
+      `<div class="spotlight-flex">
+         <div class="avatar">${petArt(star)}</div>
+         <div class="spot-copy">
+           <p class="spot-name">Meet ${star.name}</p>
+           <p class="spot-meta">${star.shelter} · ${star.species === "dog" ? "Dog" : "Cat"}, ${ageLabel(star.age_months)}
+             ${star.special_needs ? "· special needs" : ""}</p>
+           <span class="badge ${riskTier(star.risk)}">${Math.round(star.risk * 100)}% long-stay risk</span>
+           <p class="spot-meta" style="margin-top:.6rem">Waiting <strong>${star.days_in_shelter} days</strong> ·
+             <strong>${money(Math.max(0, star.goal_usd - star.raised_usd))}</strong> of care still needed.
+             Chosen by need score — risk × urgency × funding gap — never by votes.</p>
+         </div>
+       </div>`;
     $("spotlight-bar").style.width = Math.min(100, (shares / shareGoal) * 100) + "%";
     $("spotlight-text").textContent =
       `${shares}/${shareGoal} community shares — at ${shareGoal}, a sponsor unlocks a $500 matching pool for high-risk pets.`;
