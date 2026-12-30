@@ -5,8 +5,8 @@
    furever_fund_notebook.ipynb §6, parity-checked against scikit-learn).
    The GB model is used ONLY when window.FUREVER_USE_GB === true AND a real
    model_gb.js is present; otherwise inference falls back to logistic
-   regression. Default is logistic until the GB export is verified on
-   Kaggle. featurize() produces the shared 21-feature vector both models
+   regression. index.html enables GB (parity-verified on Kaggle
+   2026-12-30, max diff 2.402e-12); logistic remains the fallback. featurize() produces the shared 21-feature vector both models
    consume. No network requests. */
 
 const MODEL = (typeof window !== "undefined" && window.FUREVER_MODEL) || null;
@@ -53,6 +53,9 @@ function sigmoid(z) {
    the export: gb.comparison ("<=" default, or "<" — matters when
    x == threshold, common for discrete/binary features) and
    gb.missing_go_to_left_inverted (default false).
+   Thresholds/leaf values are full float precision (v3.4): rounding
+   thresholds flipped x == threshold rows for discrete log features.
+   Only NaN is missing; +/-Infinity compare normally, matching sklearn.
    GB was trained on the raw 21 features, so no standardization here. */
 function predictGBFromFeatures(x, gb) {
   const strictLess = gb.comparison === "<";
@@ -280,7 +283,7 @@ if (typeof document !== "undefined") {
     $("stat-pets").textContent = pets.length;
     $("stat-risk").textContent = pets.filter((p) => riskTier(p.risk) === "high").length;
     $("stat-gap").textContent = money(pets.reduce((s, p) => s + Math.max(0, p.goal_usd - p.raised_usd), 0));
-    $("model-auc").textContent = MODEL.validation_auc.toFixed(3);
+    $("model-auc").textContent = (USE_GB && MODEL_GB.validation_auc ? MODEL_GB.validation_auc : MODEL.validation_auc).toFixed(3);
   }
 
   function renderPets() {

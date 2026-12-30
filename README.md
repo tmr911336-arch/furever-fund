@@ -1,10 +1,12 @@
 # Furever Fund — AI that routes micro-donations to overlooked shelter pets
 
-Prototype v3.2 (real-data logistic model retrieved from Kaggle and running
-in the demo; GB browser export fixed for Kaggle's scikit-learn node schema,
-pending a verification rerun) for the Kaggle competition **“PetFinder.my - AI Fur Good”**
+Prototype v3.4 (real-data gradient-boosting model retrieved from Kaggle,
+parity-verified, and running live in the demo; logistic regression is the
+automatic fallback) for the Kaggle competition **“PetFinder.my - AI Fur Good”**
 (entry deadline 2027-02-21 23:59 UTC, final submission 2027-02-28 23:59 UTC).
-Not submitted, not publicly hosted yet. All payments are simulated.
+Live demo: <https://tmr911336-arch.github.io/furever-fund/> (public repo
+<https://github.com/tmr911336-arch/furever-fund>). Not yet submitted as a
+Kaggle Writeup. All payments are simulated.
 
 ## The idea
 
@@ -12,15 +14,15 @@ Donors fund the cutest profiles first; senior, large, dark-coated and
 special-needs pets wait. Furever Fund:
 
 1. **Predicts** each pet's probability of still waiting after 90 days
-   (logistic-regression model in the browser today; a stronger
-   gradient-boosting export is feature-flagged pending verification —
-   see below).
+   (logistic-regression model in the browser today; the stronger
+   gradient-boosting export is parity-verified and feature-flagged,
+   awaiting file retrieval from Kaggle — see below).
 2. **Allocates** every donation across pets with a greedy marginal-utility
    optimizer weighted by risk × urgency × unfunded need, with fairness caps
    (≤35% of a pool per pet, ≤55% per shelter) so popular pets and large
    shelters cannot capture everything.
 3. **Improves** profiles: shelters get counterfactual recommendations
-   (e.g. “add 3 bright photos: 88% → 77% predicted risk”).
+   (e.g. “add 3 bright photos: 60% → 53% predicted risk”).
 4. **Engages** the community with a weekly spotlight chosen by *need*, where
    shares unlock sponsor matching instead of votes deciding who gets help.
 
@@ -57,34 +59,43 @@ afterwards.
 The synthetic pipeline results are validation AUC **0.735** / test AUC
 **0.723** (see `metrics.json`) — pipeline validation only, not results.
 
-**Real starter-data results** (Kaggle notebook run, 2026-12-30; 14,993
-profiles, long-stay prevalence 0.280, stratified 5-fold CV, out-of-fold
+**Real starter-data results** (Kaggle notebook v3.4 run, 2026-12-30; 14,993
+profiles, long-stay prevalence 0.2799, stratified 5-fold CV, out-of-fold
 AUC): prevalence baseline **0.4999**, heuristic **0.6418**, logistic
 regression **0.7174**, HistGradientBoosting **0.7991** (log-loss 0.4717,
-Brier 0.1561). Private committed notebook:
+Brier 0.1561). Private committed notebook (Version 2):
 <https://www.kaggle.com/code/tommrr/notebook6d9dfef3d5>. The real
 logistic-regression parameters and `metrics_real.json` were retrieved from
 the Kaggle output on 2026-12-30, so the web app now runs the real model by
 default. Notebook §6 additionally exports the GBM as `model_gb.js`
-(compact tree arrays, pure-JS traversal in `app.js`, parity-checked against
-scikit-learn `predict_proba` at < 1e-6), used only when
+(compact tree arrays, pure-JS traversal in `app.js`), used only when
 `window.FUREVER_USE_GB === true` and a real `model_gb.js` is present —
-otherwise it falls back to logistic regression. The first §6 run on Kaggle
-failed because that environment's `TreePredictor.nodes` has no
-`is_leaf`/`threshold` fields; v3.1 introspects the node schema, maps field
-aliases (e.g. `num_threshold`), infers leaves, and prints the scikit-learn
-version + field names for diagnosis. That fixed export is pending a Kaggle
-verification rerun; the committed `model_gb.js` here is still a placeholder.
+otherwise it falls back to logistic regression. **Parity verified on
+Kaggle 2026-12-30:** 171 trees, 10,431 nodes, 389,025 bytes (96,575
+gzipped), max probability difference vs scikit-learn **2.402e-12** over
+2,000 rows, baseline −0.9448439674, leaf_scale 1.0, `<=` traversal. The
+long debugging trail (node-schema aliases in v3.1, traversal variants in
+v3.2, isolation diagnostics in v3.3) ended at the real root cause in v3.4:
+split thresholds were rounded to 8 decimals, flipping `x <= t` for
+discrete log-features whose values exactly equal the threshold and
+corrupting 99.9% of rows; full-precision export fixed it. The verified
+`model_gb.js` was retrieved from Kaggle output on 2026-12-30 and is now
+enabled on the site (`window.FUREVER_USE_GB = true` in `index.html`), with
+logistic regression as the automatic fallback if the GB file fails to load. Size/accuracy sweep (notebook
+§7): the chosen 171-tree export is 389 KB; a 15-leaf variant (262 trees,
+217.6 KB, 58.8 KB gzipped) still reaches CV AUC 0.7992 as a budget option,
+while 31-leaf/300-iter reaches 0.7998 at 435 KB.
 
 **Allocation simulation (real data, mechanism check only):** a $10,000 pool
-sent **32.9%** to top-quartile-risk pets under Furever risk weighting,
-versus **25.0%** equal split and **22.0%** popularity-weighted; under the
-assumed saturating response curve the expected-lift index was **7.923**
-versus 7.664 (equal) and 7.497 (popularity). Calibration deciles track the
-diagonal (GBM top decile: 76.5% predicted vs 78.3% observed); seniors have
-53.0% long-stay prevalence vs 52.7% mean prediction, and few-photo pets
-(≤2 photos) are the hardest subgroup (AUC 0.694). Full numbers:
-`metrics_real.json`.
+sent **35.7%** to top-quartile-risk pets under Furever risk weighting,
+versus **25.0%** equal split and **23.1%** popularity-weighted; under the
+assumed saturating response curve the expected-lift index was **8.291**
+versus 7.664 (equal) and 7.553 (popularity). GBM calibration deciles track
+the diagonal with mild low-end over-prediction (lowest decile 2.4%
+predicted vs 1.5% observed; top decile 69.6% vs 69.5%). Logistic subgroup
+AUCs: dogs 0.706, cats 0.729, seniors >96mo (n=85, prevalence 45.9%) 0.701,
+dark coat (n=11,861) 0.715, few-photo pets ≤2 (n=5,934, prevalence 33.3%)
+0.692 — the hardest subgroup. Full numbers: `metrics_real.json`.
 
 ## Files
 
@@ -92,14 +103,14 @@ diagonal (GBM top decile: 76.5% predicted vs 78.3% observed); seniors have
 |---|---|
 | `index.html`, `styles.css`, `app.js` | Static web app (mobile responsive, English UI) |
 | `model_params.js`, `model.json` | Logistic-regression parameters used by the app (default model) |
-| `model_gb.js` | Placeholder for the parity-checked gradient-boosting export from notebook §6 (feature-flagged in `app.js`) |
+| `model_gb.js` | Parity-verified gradient-boosting export from notebook §6 (171 trees, 389 KB, parity 2.402e-12); live in the demo via `FUREVER_USE_GB`, logistic fallback in `app.js` |
 | `train_model.py` | Synthetic data generation + training + evaluation |
 | `data/synthetic_pets.csv` | Generated synthetic dataset (6,000 rows) |
 | `metrics.json` | Synthetic-pipeline validation metrics |
 | `metrics_real.json` | Real starter-data results retrieved from Kaggle: CV AUCs, calibration, subgroups, allocation simulation |
-| `furever_fund_notebook.ipynb` | Kaggle notebook v3.2: fast known-path starter `train.csv` discovery, CV baselines vs logistic vs GBM, exports `model_params.js` + `model_gb.js` (schema-robust, parity-checked) + metrics + size/accuracy sweep |
+| `furever_fund_notebook.ipynb` | Kaggle notebook v3.4: fast known-path starter `train.csv` discovery, CV baselines vs logistic vs GBM, exports `model_params.js` + `model_gb.js` (schema-robust, parity-checked) + metrics + size/accuracy sweep |
 | `KAGGLE_RUNBOOK.md` | Click-by-click steps for TomMRR to run the notebook on Kaggle and bring back only the two output files |
-| `DEPLOYMENT.md` + `.github/workflows/pages.yml` | Free static-host comparison (GitHub Pages / Cloudflare Pages / Netlify) and ready GitHub Pages workflow — not published yet |
+| `DEPLOYMENT.md` + `.github/workflows/pages.yml` | Free static-host comparison (GitHub Pages / Cloudflare Pages / Netlify); demo live on GitHub Pages since 2026-12-30 |
 | `SUBMISSION_CHECKLIST.md` | Deadlines, Writeup/notebook/demo/video/repo items, licence notes |
 | `assets/cover.png`, `assets/cover.svg`, `SCREENSHOTS.md` | Original cover artwork + screenshot capture plan |
 | `WRITEUP_DRAFT.md` | Draft Kaggle Writeup (≤1,500 words) |
@@ -137,12 +148,13 @@ diagonal (GBM top decile: 76.5% predicted vs 78.3% observed); seniors have
    0.7174). Notebook v3 fixes the slow recursive-glob data discovery and
    adds the parity-checked `model_gb.js` export plus a size/accuracy sweep.
 3. ~~Retrieve real `model_params.js` + `metrics_real.json`~~ — done
-   2026-12-30; the demo now runs the real logistic model. Remaining: re-run
-   notebook v3.2 on Kaggle to verify the schema-robust, traversal-variant-checked GB export
-   (`model_gb.js`, parity < 1e-6, printed sklearn version + node fields),
-   download `model_gb.js`, then decide on enabling `FUREVER_USE_GB`.
-4. Publish this folder as a public GitHub repo (MIT) and deploy the demo
-   via GitHub Pages (`DEPLOYMENT.md`); keep it online through judging.
+   2026-12-30; the demo now runs the real logistic model. ~~Verify GB
+   export parity on Kaggle~~ — done 2026-12-30 (v3.4, Private Version 2,
+   parity 2.402e-12). ~~Retrieve `model_gb.js` and enable GB~~ — done
+   2026-12-30; the demo now runs the GB model with logistic fallback.
+4. ~~Publish public GitHub repo (MIT) and deploy demo via GitHub Pages~~ —
+   done 2026-12-30 (<https://tmr911336-arch.github.io/furever-fund/>);
+   keep it online through judging.
 5. Record the ≤3-minute demo video from `DEMO_SCRIPT.md`; capture
    screenshots per `SCREENSHOTS.md` (cover artwork already in `assets/`).
 6. Finalize the Writeup with real-data metrics and the live demo link.

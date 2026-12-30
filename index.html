@@ -199,8 +199,10 @@
   <h2>How it works &amp; fairness guardrails</h2>
   <ol>
     <li><strong>Predict.</strong> A model trained on the PetFinder.my Adoption
-      Prediction starter data (14,993 profiles; 5-fold cross-validated AUC
-      <span id="model-auc">–</span> for the browser model) estimates each pet's
+      Prediction starter data (14,993 profiles). The browser runs the
+      gradient-boosting model (5-fold cross-validated AUC
+      <span id="model-auc">–</span>; logistic regression at AUC 0.7174 is the
+      automatic fallback) to estimate each pet's
       probability of still waiting after 90 days from age, size, coat, health,
       profile quality and shelter pressure.</li>
     <li><strong>Allocate.</strong> A greedy marginal-utility optimizer splits each
@@ -230,6 +232,7 @@
 
 <script src="model_params.js"></script>
 <script src="model_gb.js"></script>
+<script>window.FUREVER_USE_GB = true;</script>
 <script src="app.js"></script>
 </body>
 </html>

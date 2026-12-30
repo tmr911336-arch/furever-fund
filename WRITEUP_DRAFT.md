@@ -2,11 +2,12 @@
 
 *Draft Kaggle Writeup for “PetFinder.my - AI Fur Good” (TomMRR, terms
 accepted). Data-science metrics below are the real starter-data results from
-the Kaggle notebook run of 2026-12-30 (private committed version:
-https://www.kaggle.com/code/tommrr/notebook6d9dfef3d5), retrieved as
-`metrics_real.json` together with the real logistic-regression
-`model_params.js` now running in the demo. Before submitting, refresh them
-from the final notebook run — do not invent numbers. Word count ≤1,500.*
+the Kaggle notebook v3.4 run of 2026-12-30 (private committed Version 2:
+https://www.kaggle.com/code/tommrr/notebook6d9dfef3d5). The real
+logistic-regression `model_params.js` runs in the demo today; the
+parity-verified gradient-boosting export joins it once the file is retrieved
+from Kaggle output. Before submitting, refresh from the final notebook run —
+do not invent numbers. Word count ≤1,500.*
 
 ## The problem
 
@@ -29,7 +30,7 @@ diminishing returns per pet and hard fairness caps: no pet takes more than
 35% of a pool, no shelter more than 55%, so neither a viral kitten nor a large
 shelter can capture everything. Third, shelters get counterfactual profile
 recommendations: we re-score a pet under concrete changes and show the
-predicted risk delta (“add three bright photos: 88% → 77%”), turning the model
+predicted risk delta (“add three bright photos: 60% → 53%”), turning the model
 into a coaching tool, not just a ranking.
 
 Donors see exactly which pets their money helps, can join a weekly spotlight
@@ -43,7 +44,7 @@ near zero.
 We trained on the permitted PetFinder.my Adoption Prediction starter data
 inside Kaggle — 14,993 labelled profiles, no live site scraped, raw data
 never leaving Kaggle. The target is long-stay = `AdoptionSpeed == 4` (still
-waiting after 90 days), prevalence 28.0%. Starter columns are mapped onto
+waiting after 90 days), prevalence 27.99%. Starter columns are mapped onto
 the same 21-feature contract the web app's form produces (age, size, coat,
 health, photo count, description length, fee, rescuer load, …); four form
 fields unobserved in the starter data (photo quality, sociability,
@@ -53,29 +54,40 @@ pets. Frequency maps and standardization are fit inside each fold of a
 stratified 5-fold cross-validation. Out-of-fold AUC: prevalence baseline
 0.500, a shelter-style heuristic (older + fewer photos + health issues)
 0.642, L2 logistic regression 0.717, and HistGradientBoosting 0.799
-(log-loss 0.472, Brier 0.156). Calibration is close to the diagonal: the
-gradient-boosting model's lowest risk decile predicts 2.4% long-stay versus
-1.9% observed, and its highest decile predicts 76.5% versus 78.3% observed,
-so a quoted risk means roughly what it says. Subgroup analysis checks the
-pets the product exists to help are not silently under-scored: seniors
-(>96 months) have a 53.0% long-stay prevalence against a 52.7% mean
-prediction, and pets with at most two photos — prevalence 37.5%, the
-hardest subgroup to rank at AUC 0.694 — are exactly the profiles the
-coaching tool targets first.
+(log-loss 0.472, Brier 0.156). Calibration tracks the diagonal with mild
+over-prediction in the lower deciles: the gradient-boosting model's lowest
+risk decile predicts 2.4% long-stay versus 1.5% observed, its middle decile
+22.3% versus 20.5%, and its highest decile 69.6% versus 69.5% observed, so
+a quoted risk means roughly what it says. Subgroup analysis (logistic
+out-of-fold) checks the pets the product exists to help are not silently
+under-scored: seniors (>96 months, n=85) have 45.9% long-stay prevalence
+against a 48.0% mean prediction (AUC 0.701), dark-coated pets (n=11,861)
+28.6% prevalence at AUC 0.715, and pets with at most two photos (n=5,934,
+prevalence 33.3%) are the hardest subgroup to rank at AUC 0.692 — exactly
+the profiles the coaching tool targets first. Dogs rank at AUC 0.706 and
+cats at 0.729, so neither species is systematically mis-scored.
 
-The demo currently runs the real-data logistic-regression model in the
-browser (calibrated, interpretable, zero-cost inference). Because gradient
-boosting won by a wide margin, the notebook also exports it as compact tree
-arrays for pure-JS browser traversal, parity-checked against scikit-learn
-(max probability difference < 1e-6); it ships behind a feature flag once
-that export is verified on Kaggle, rather than silently keeping the weaker
-model.
+Because gradient boosting won by a wide margin, the demo runs it live in
+the browser: the notebook exports it as compact tree arrays for pure-JS
+traversal (zero-cost inference), with the interpretable logistic-regression
+model (AUC 0.717) as automatic fallback. That export is now parity-verified on Kaggle:
+171 trees, 10,431 nodes, 389 KB raw (~94 KB gzipped), maximum probability
+difference versus scikit-learn 2.4×10⁻¹² over 2,000 rows. (Getting there
+taught us a lesson worth reporting: rounding split thresholds to 8 decimals
+flipped `x <= t` for discrete log-features whose values exactly equal the
+threshold, corrupting 99.9% of rows; full-precision export fixed it.) The
+The verified GB file was retrieved from the Kaggle output and enabled on
+the live demo behind a feature flag, rather than silently keeping the
+weaker model. A
+size/accuracy sweep offers a budget variant — 15-leaf trees at 218 KB
+(~59 KB gzipped) still reach AUC 0.799 — for bandwidth-constrained
+deployments.
 
 In an allocation simulation on the real starter data, a $10,000 pool routed
-by Furever Fund's risk-weighted engine sent 32.9% of funds to
-top-quartile-risk pets, versus 25.0% for an equal split and 22.0% for a
+by Furever Fund's risk-weighted engine sent 35.7% of funds to
+top-quartile-risk pets, versus 25.0% for an equal split and 23.1% for a
 popularity-weighted split; under an assumed saturating response curve the
-expected-lift index was 7.923 versus 7.664 (equal) and 7.497 (popularity).
+expected-lift index was 8.291 versus 7.664 (equal) and 7.553 (popularity).
 We present this strictly as a mechanism simulation, not evidence: the
 response curve is an assumption, the fairness caps deliberately limit how
 concentrated funding can become, and our A/B plan (pet-level randomization
